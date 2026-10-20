@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Portal | ResiFix</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="dashboard">
+
+    <!-- HEADER -->
+    <div class="dashboard-header">
+        <div class="brand-header">
+            <img
+                src="{{ url_for('static', filename='images/logo.jpg') }}"
+                alt="ResiFix Logo"
+                class="brand-logo-nav"
+            >
+            <div class="dashboard-title-group">
+                <h1>Student Residence Portal</h1>
+                <p>Welcome, <strong>{{ full_name }}</strong></p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <a class="logout-button" href="{{ url_for('logout') }}">Logout</a>
+        </div>
+    </div>
+
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- STUDENT REPORT COUNTERS -->
+    <div class="stats-container">
+        <div class="stat-card">
+            <h3>Total Reports</h3>
+            <span>{{ student_counts["total"] or 0 }}</span>
+        </div>
+        <div class="stat-card pending-stat">
+            <h3>Pending</h3>
+            <span>{{ student_counts["pending"] or 0 }}</span>
+        </div>
+        <div class="stat-card progress-stat">
+            <h3>In Progress</h3>
+            <span>{{ student_counts["in_progress"] or 0 }}</span>
+        </div>
+        <div class="stat-card fixed-stat">
+            <h3>Fixed</h3>
+            <span>{{ student_counts["fixed"] or 0 }}</span>
+        </div>
+    </div>
+
+    <!-- NOTIFICATIONS -->
+    <div class="dashboard-card">
+        <div class="notification-header">
+            <h2>
+                🔔 Notifications
+                {% if unread_count > 0 %}
+                    <span class="notification-count">{{ unread_count }} unread</span>
+                {% endif %}
+            </h2>
+
+            {% if unread_count > 0 %}
+                <form method="POST" action="{{ url_for('mark_all_notifications_read') }}">
+                    <button type="submit" class="mark-all-button">Mark All as Read</button>
+                </form>
+            {% endif %}
+        </div>
+
+        {% if notifications %}
+            {% for notification in notifications %}
+                <div class="notification-card {% if notification['is_read'] == 0 %}notification-unread{% else %}notification-read{% endif %}">
+                    <div class="notification-content">
+                        <p style="margin: 0 0 4px; font-weight: 600;">{{ notification["message"] }}</p>
+                        <small>{{ notification["created_at"] }}</small>
+                    </div>
+
+                    <div class="notification-actions">
+                        {% if notification["is_read"] == 0 %}
+                            <form method="POST" action="{{ url_for('mark_notification_read', notification_id=notification['notification_id']) }}">
+                                <button type="submit" class="read-button">Mark Read</button>
+                            </form>
+                        {% endif %}
+
+                        <form
+                            method="POST"
+                            action="{{ url_for('delete_notification', notification_id=notification['notification_id']) }}"
+                            onsubmit="return confirm('Delete this notification?');"
+                        >
+                            <button type="submit" class="delete-small-button">Delete</button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p class="empty-message">You have no notifications yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- REPORT FORM -->
+    <div class="dashboard-card">
+        <h2>Report a Maintenance Problem</h2>
+        <p style="color: var(--text-secondary); margin-top: -6px;">
+            Complete the form below to log a repair ticket for your residence room.
+        </p>
+
+        <form id="maintenanceReportForm" method="POST" enctype="multipart/form-data">
+            <div class="info-list" style="margin-bottom: 0;">
+                <div>
+                    <label>Building Name / Number</label>
+                    <input type="text" name="building_number" placeholder="Example: Residence 4" required>
+                </div>
+                <div>
+                    <label>Room Number</label>
+                    <input type="text" name="room_number" placeholder="Example: B12" required>
+                </div>
+            </div>
+
+            <div class="info-list" style="margin-top: 0;">
+                <div>
+                    <label>Problem Category</label>
+                    <select name="category" required>
+                        <option value="">Select category</option>
+                        <option value="Plumbing">Plumbing</option>
+                        <option value="Electrical">Electrical</option>
+                        <option value="Furniture">Furniture</option>
+                        <option value="Door / Window">Door / Window</option>
+                        <option value="Bathroom">Bathroom</option>
+                        <option value="Internet">Internet / Network</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Urgency Level</label>
+                    <select name="urgency" required>
+                        <option value="">Select urgency</option>
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Emergency">Emergency</option>
+                    </select>
+                </div>
+            </div>
+
+            <label>Problem Description</label>
+            <textarea name="description" rows="4" placeholder="Describe the issue clearly so maintenance knows what tools or parts to bring..." required></textarea>
+
+            <label>Photo of Problem (Optional)</label>
+            <div class="photo-upload-area">
+                <div class="photo-action-row">
+                    <button type="button" id="takePhotoButton" class="photo-action-button camera-button">
+                        📷 Take Photo
+                    </button>
+                    <button type="button" id="choosePhotoButton" class="photo-action-button gallery-button">
+                        🖼️ Choose from Gallery
+                    </button>
+                </div>
+
+                <input
+                    type="file"
+                    id="cameraImageInput"
+                    name="camera_image"
+                    accept="image/*"
+                    capture="environment"
+                    class="file-picker-hidden"
+                    tabindex="-1"
+                >
+                <input
+                    type="file"
+                    id="galleryImageInput"
+                    name="gallery_image"
+                    accept="image/png, image/jpeg, image/webp"
+                    class="file-picker-hidden"
+                    tabindex="-1"
+                >
+
+                <small>Accepted formats: JPG, PNG, WEBP (Max 10 MB).</small>
+
+                <p id="photoError" class="message" style="background:#fee2e2; color:#b91c1c; border-left-color:#b91c1c;" role="alert" hidden></p>
+
+                <div id="photoPreviewContainer" class="photo-preview" hidden>
+                    <img id="photoPreview" src="" alt="Selected photo preview">
+                    <div>
+                        <p id="photoFileName" style="font-weight: 600; margin: 0 0 8px;"></p>
+                        <button type="button" id="removePhotoButton" class="delete-small-button">
+                            Remove Photo
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit">Submit Maintenance Report</button>
+        </form>
+    </div>
+
+    <!-- MY REPORTS -->
+    <div class="dashboard-card">
+        <h2>My Maintenance Reports</h2>
+
+        {% if reports %}
+            <div class="reports-grid">
+                {% for item in reports %}
+                    <div class="report-card">
+                        <div>
+                            <div class="report-top">
+                                <h3>#{{ item["report_id"] }} · {{ item["category"] }}</h3>
+                                <div class="badge-group">
+                                    <span class="urgency-badge urgency-{{ item['urgency']|lower }}">
+                                        {{ item["urgency"] }}
+                                    </span>
+                                    <span class="status status-{{ item['status']|lower|replace(' ', '-') }}">
+                                        {{ item["status"] }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <p class="report-meta">
+                                <strong>Location:</strong> {{ item["building_number"] }}, Room {{ item["room_number"] }}
+                            </p>
+                            <p class="report-meta">
+                                <strong>Reported:</strong> {{ item["created_at"] }}
+                            </p>
+                            <p style="margin-top: 10px;">{{ item["description"] }}</p>
+
+                            {% if item["image_url"] %}
+                                <img
+                                    class="report-image"
+                                    src="{{ url_for('static', filename='uploads/' + item['image_url']) }}"
+                                    alt="Maintenance problem image"
+                                >
+                            {% endif %}
+                        </div>
+
+                        {% if item["status"] == "Fixed" %}
+                            <div class="report-card-actions">
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('delete_report', report_id=item['report_id']) }}"
+                                    onsubmit="return confirm('Permanently delete this resolved report?');"
+                                >
+                                    <button type="submit" class="delete-report-button" style="margin-top: 0;">
+                                        Delete Fixed Report
+                                    </button>
+                                </form>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="empty-message">You have not submitted any maintenance reports yet.</p>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const cameraInput = document.getElementById("cameraImageInput");
+    const galleryInput = document.getElementById("galleryImageInput");
+    const takePhotoButton = document.getElementById("takePhotoButton");
+    const choosePhotoButton = document.getElementById("choosePhotoButton");
+    const previewContainer = document.getElementById("photoPreviewContainer");
+    const previewImage = document.getElementById("photoPreview");
+    const fileNameLabel = document.getElementById("photoFileName");
+    const removePhotoButton = document.getElementById("removePhotoButton");
+    const photoError = document.getElementById("photoError");
+
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    let previewUrl = null;
+
+    function showPhotoError(message) {
+        photoError.textContent = message;
+        photoError.hidden = false;
+    }
+
+    function clearPhotoError() {
+        photoError.textContent = "";
+        photoError.hidden = true;
+    }
+
+    function clearPreview() {
+        if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+        previewImage.removeAttribute("src");
+        fileNameLabel.textContent = "";
+        previewContainer.hidden = true;
+    }
+
+    function handleSelectedPhoto(input, otherInput) {
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        clearPhotoError();
+
+        if (file.type && !file.type.startsWith("image/")) {
+            input.value = "";
+            showPhotoError("Please select a valid image file.");
+            clearPreview();
+            return;
+        }
+
+        if (file.size > MAX_IMAGE_BYTES) {
+            input.value = "";
+            showPhotoError("That photo is larger than 10 MB. Please choose a smaller image.");
+            clearPreview();
+            return;
+        }
+
+        otherInput.value = "";
+        clearPreview();
+
+        previewUrl = URL.createObjectURL(file);
+        previewImage.src = previewUrl;
+        fileNameLabel.textContent = file.name + " (" + (file.size / (1024 * 1024)).toFixed(1) + " MB)";
+        previewContainer.hidden = false;
+    }
+
+    takePhotoButton.addEventListener("click", () => cameraInput.click());
+    choosePhotoButton.addEventListener("click", () => galleryInput.click());
+    cameraInput.addEventListener("change", () => handleSelectedPhoto(cameraInput, galleryInput));
+    galleryInput.addEventListener("change", () => handleSelectedPhoto(galleryInput, cameraInput));
+
+    removePhotoButton.addEventListener("click", function () {
+        cameraInput.value = "";
+        galleryInput.value = "";
+        clearPhotoError();
+        clearPreview();
+    });
+});
+</script>
+
+</body>
+</html>

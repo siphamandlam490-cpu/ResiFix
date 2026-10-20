@@ -1,0 +1,58 @@
+ResiFix mobile + camera update
+=================================
+
+FILES INCLUDED
+--------------
+app.py
+templates/student_dashboard.html
+static/css/style.css
+
+WHAT CHANGED
+------------
+- Responsive layout for phone, tablet, and desktop widths.
+- Student dashboard report counters.
+- Separate "Take Photo" and "Choose from Gallery" buttons.
+- Preview selected image before submitting and a Remove Photo action.
+- Camera/gallery inputs are both handled by the existing Flask report route.
+- Image upload limit is 10 MB; Flask request limit allows multipart overhead.
+- Flask development server binds to 0.0.0.0 so a phone on the same trusted Wi-Fi
+  can reach it for local testing.
+
+HOW TO INSTALL
+--------------
+1. Stop Flask in VS Code terminal with Ctrl+C.
+2. Make a backup copy of your current app.py,
+   templates/student_dashboard.html, and static/css/style.css.
+3. Copy the files in this package into the matching locations in your CampusFix
+   folder, replacing only those three files.
+4. Keep campusfix.db, static/uploads, setup_db.py, and your other templates.
+5. In the activated virtual environment, run:
+
+      python app.py
+
+PHONE TESTING ON THE SAME WI-FI
+-------------------------------
+1. Connect your phone and computer to the same trusted Wi-Fi network.
+2. On the computer, run `ipconfig` in Command Prompt and find the IPv4 address
+   under the Wi-Fi adapter (for example, 192.168.1.25).
+3. On the phone, open:
+
+      http://192.168.1.25:5000
+
+   Replace the example IP with the computer's actual IPv4 address.
+   Do not use localhost or 127.0.0.1 on the phone; those refer to the phone.
+4. Log in as a Student, tap "Take Photo", allow the browser/device picker to open
+   the camera if prompted, capture the image, preview it, then submit the report.
+5. Try "Choose from Gallery" as well.
+
+TROUBLESHOOTING
+---------------
+- If the phone cannot open the site, check that both devices use the same Wi-Fi
+  and that Windows Firewall allows Python on private networks.
+- Some phone browsers may show a camera/file chooser rather than launching the
+  camera immediately; `capture="environment"` requests the rear camera but the
+  browser decides how to present the picker.
+- Only JPG, JPEG, PNG, and WEBP are accepted by the current Flask upload logic.
+- Photos larger than 10 MB are rejected.
+- The Flask debug server is for local development only. Do not expose it to the
+  public internet. Use HTTPS and a production WSGI server for deployment.

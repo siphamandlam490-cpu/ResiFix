@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maintenance Portal | ResiFix</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="dashboard">
+
+    <!-- HEADER -->
+    <div class="dashboard-header">
+        <div class="brand-header">
+            <img
+                src="{{ url_for('static', filename='images/logo.jpg') }}"
+                alt="ResiFix Logo"
+                class="brand-logo-nav"
+            >
+            <div class="dashboard-title-group">
+                <h1>Maintenance Control Center</h1>
+                <p>Logged in as <strong>{{ full_name }}</strong></p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <a href="{{ url_for('logout') }}" class="logout-button">Logout</a>
+        </div>
+    </div>
+
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- DASHBOARD COUNTERS -->
+    <div class="stats-container">
+        <div class="stat-card">
+            <h3>Total Reports</h3>
+            <span>{{ counts["total"] or 0 }}</span>
+        </div>
+        <div class="stat-card pending-stat">
+            <h3>Pending</h3>
+            <span>{{ counts["pending"] or 0 }}</span>
+        </div>
+        <div class="stat-card progress-stat">
+            <h3>In Progress</h3>
+            <span>{{ counts["in_progress"] or 0 }}</span>
+        </div>
+        <div class="stat-card fixed-stat">
+            <h3>Fixed</h3>
+            <span>{{ counts["fixed"] or 0 }}</span>
+        </div>
+    </div>
+
+    <!-- FILTER REPORTS -->
+    <div class="dashboard-card">
+        <h2>Filter Maintenance Queue</h2>
+        <form method="GET" action="{{ url_for('maintenance_dashboard') }}" class="filter-form">
+            <div class="filter-group">
+                <label>Status</label>
+                <select name="status">
+                    <option value="">All Statuses</option>
+                    <option value="Pending" {% if status_filter == "Pending" %}selected{% endif %}>Pending</option>
+                    <option value="In Progress" {% if status_filter == "In Progress" %}selected{% endif %}>In Progress</option>
+                    <option value="Fixed" {% if status_filter == "Fixed" %}selected{% endif %}>Fixed</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label>Urgency</label>
+                <select name="urgency">
+                    <option value="">All Urgency Levels</option>
+                    <option value="Low" {% if urgency_filter == "Low" %}selected{% endif %}>Low</option>
+                    <option value="Medium" {% if urgency_filter == "Medium" %}selected{% endif %}>Medium</option>
+                    <option value="High" {% if urgency_filter == "High" %}selected{% endif %}>High</option>
+                    <option value="Emergency" {% if urgency_filter == "Emergency" %}selected{% endif %}>Emergency</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label>Building</label>
+                <select name="building">
+                    <option value="">All Buildings</option>
+                    {% for building in buildings %}
+                        <option value="{{ building['building_number'] }}" {% if building_filter == building['building_number'] %}selected{% endif %}>
+                            {{ building["building_number"] }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label>Category</label>
+                <select name="category">
+                    <option value="">All Categories</option>
+                    {% for category in categories %}
+                        <option value="{{ category['category'] }}" {% if category_filter == category['category'] %}selected{% endif %}>
+                            {{ category["category"] }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-buttons">
+                <button type="submit" class="filter-button">Apply Filters</button>
+                <a href="{{ url_for('maintenance_dashboard') }}" class="clear-filter-button">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- STUDENT REPORTS GRID -->
+    <div class="dashboard-card">
+        <h2>Submitted Maintenance Reports</h2>
+        <p style="color: var(--text-secondary); margin-top: -6px;">
+            Select <strong>View Full Report</strong> to inspect photos, read complete details, or contact the student.
+        </p>
+
+        {% if reports %}
+            <div class="reports-grid">
+                {% for report in reports %}
+                    <div class="report-card">
+                        <div>
+                            <div class="report-top">
+                                <h3>#{{ report["report_id"] }} · {{ report["category"] }}</h3>
+                                <div class="badge-group">
+                                    <span class="urgency-badge urgency-{{ report['urgency']|lower }}">
+                                        {{ report["urgency"] }}
+                                    </span>
+                                    <span class="status status-{{ report['status']|lower|replace(' ', '-') }}">
+                                        {{ report["status"] }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <p class="report-meta">
+                                <strong>Location:</strong> {{ report["building_number"] }}, Room {{ report["room_number"] }}
+                            </p>
+                            <p class="report-meta">
+                                <strong>Student:</strong> {{ report["student_name"] }}
+                            </p>
+                            <p class="report-meta">
+                                <strong>Submitted:</strong> {{ report["created_at"] }}
+                            </p>
+
+                            <p class="report-snippet">{{ report["description"] }}</p>
+
+                            {% if report["image_url"] %}
+                                <img
+                                    class="report-image"
+                                    src="{{ url_for('static', filename='uploads/' + report['image_url']) }}"
+                                    alt="Preview of issue #{{ report['report_id'] }}"
+                                >
+                            {% endif %}
+                        </div>
+
+                        <div class="report-card-actions">
+                            <a
+                                href="{{ url_for('view_maintenance_report', report_id=report['report_id']) }}"
+                                class="view-report-btn"
+                            >
+                                🔍 View Full Report
+                            </a>
+
+                            <form
+                                method="POST"
+                                action="{{ url_for('update_report_status', report_id=report['report_id']) }}"
+                                class="status-update-inline"
+                            >
+                                <input type="hidden" name="redirect_to" value="dashboard">
+                                <select name="status" aria-label="Quick update status">
+                                    <option value="Pending" {% if report["status"] == "Pending" %}selected{% endif %}>Pending</option>
+                                    <option value="In Progress" {% if report["status"] == "In Progress" %}selected{% endif %}>In Progress</option>
+                                    <option value="Fixed" {% if report["status"] == "Fixed" %}selected{% endif %}>Fixed</option>
+                                </select>
+                                <button type="submit">Save</button>
+                            </form>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="empty-message">No maintenance reports match the selected filters.</p>
+        {% endif %}
+    </div>
+
+</div>
+
+</body>
+</html>

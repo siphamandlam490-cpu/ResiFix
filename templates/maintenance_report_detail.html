@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report #{{ report["report_id"] }} | ResiFix Maintenance</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="dashboard">
+
+    <!-- HEADER -->
+    <div class="dashboard-header">
+        <div class="brand-header">
+            <img
+                src="{{ url_for('static', filename='images/logo.jpg') }}"
+                alt="ResiFix Logo"
+                class="brand-logo-nav"
+            >
+            <div class="dashboard-title-group">
+                <h1>Maintenance Report #{{ report["report_id"] }}</h1>
+                <p>Detailed Inspection View</p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <a href="{{ url_for('maintenance_dashboard') }}" class="back-button">
+                ← Back to All Reports
+            </a>
+            <a href="{{ url_for('logout') }}" class="logout-button">Logout</a>
+        </div>
+    </div>
+
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="dashboard-card">
+        <div class="report-top">
+            <div>
+                <h2 style="margin-bottom: 4px;">{{ report["category"] }} Issue</h2>
+                <small>Submitted on {{ report["created_at"] }}</small>
+            </div>
+
+            <div class="badge-group">
+                <span class="urgency-badge urgency-{{ report['urgency']|lower }}">
+                    Urgency: {{ report["urgency"] }}
+                </span>
+                <span class="status status-{{ report['status']|lower|replace(' ', '-') }}">
+                    {{ report["status"] }}
+                </span>
+            </div>
+        </div>
+
+        <div class="detail-grid">
+            <!-- LEFT COLUMN: REPORT DETAILS & STATUS CONTROL -->
+            <div>
+                <div class="info-list">
+                    <div class="info-box">
+                        <span>Building</span>
+                        <strong>{{ report["building_number"] }}</strong>
+                    </div>
+                    <div class="info-box">
+                        <span>Room Number</span>
+                        <strong>{{ report["room_number"] }}</strong>
+                    </div>
+                    <div class="info-box">
+                        <span>Reported By</span>
+                        <strong>{{ report["student_name"] }}</strong>
+                    </div>
+                    <div class="info-box">
+                        <span>Student Email</span>
+                        <strong>
+                            <a href="mailto:{{ report['student_email'] }}" style="color: var(--brand-blue); text-decoration: none;">
+                                {{ report["student_email"] }}
+                            </a>
+                        </strong>
+                    </div>
+                </div>
+
+                <div class="description-box">
+                    <h4>Full Problem Description</h4>
+                    <p>{{ report["description"] }}</p>
+                </div>
+
+                <div class="status-update" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-color);">
+                    <h3 style="margin-top: 0; color: var(--brand-navy);">Update Repair Progress</h3>
+                    <form
+                        method="POST"
+                        action="{{ url_for('update_report_status', report_id=report['report_id']) }}"
+                    >
+                        <input type="hidden" name="redirect_to" value="detail">
+                        <label for="statusSelect">Current Status</label>
+                        <select id="statusSelect" name="status" required>
+                            <option value="Pending" {% if report["status"] == "Pending" %}selected{% endif %}>
+                                Pending — Awaiting Technician
+                            </option>
+                            <option value="In Progress" {% if report["status"] == "In Progress" %}selected{% endif %}>
+                                In Progress — Technician Assigned / Working
+                            </option>
+                            <option value="Fixed" {% if report["status"] == "Fixed" %}selected{% endif %}>
+                                Fixed — Issue Resolved
+                            </option>
+                        </select>
+
+                        <button type="submit">Update Status & Notify Student</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: ATTACHED PHOTO -->
+            <div>
+                <div class="detail-image-frame">
+                    <h4 style="margin-top: 0; color: var(--brand-navy);">Attached Evidence Photo</h4>
+                    {% if report["image_url"] %}
+                        <a
+                            href="{{ url_for('static', filename='uploads/' + report['image_url']) }}"
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            <img
+                                class="detail-image"
+                                src="{{ url_for('static', filename='uploads/' + report['image_url']) }}"
+                                alt="Maintenance issue #{{ report['report_id'] }}"
+                            >
+                        </a>
+                        <small style="margin-top: 10px;">Click image to open original full-resolution photo in a new tab.</small>
+                    {% else %}
+                        <p class="empty-message" style="padding: 60px 20px;">
+                            No photo was uploaded for this maintenance report.
+                        </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+</body>
+</html>
