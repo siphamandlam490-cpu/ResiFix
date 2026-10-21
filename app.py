@@ -42,6 +42,7 @@ app.secret_key = os.environ.get(
 # Keep student/maintenance login cookies alive for 30 days even if mobile browser restarts
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
 
 DATABASE = os.path.join(app.root_path, "campusfix.db")
 UPLOAD_FOLDER = os.path.join(app.root_path, "static", "uploads")
@@ -331,6 +332,7 @@ def login():
 
         if user and check_password_hash(user["password_hash"], password):
             session.clear()
+            session.permanent = True
             session["user_id"] = user["user_id"]
             session["full_name"] = user["full_name"]
             session["email"] = user["email"]

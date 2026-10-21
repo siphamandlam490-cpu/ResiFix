@@ -61,18 +61,34 @@
     <!-- NOTIFICATIONS -->
     <div class="dashboard-card">
         <div class="notification-header">
-            <h2>
-                🔔 Notifications
-                {% if unread_count > 0 %}
-                    <span class="notification-count">{{ unread_count }} unread</span>
-                {% endif %}
-            </h2>
+            <div>
+                <h2>
+                    🔔 Notifications
+                    {% if unread_count > 0 %}
+                        <span class="notification-count">{{ unread_count }} unread</span>
+                    {% endif %}
+                </h2>
+                <small id="pushStatusText" style="margin-top: 4px;">
+                    Enable device alerts to get notified on your phone even when ResiFix is closed.
+                </small>
+            </div>
 
-            {% if unread_count > 0 %}
-                <form method="POST" action="{{ url_for('mark_all_notifications_read') }}">
-                    <button type="submit" class="mark-all-button">Mark All as Read</button>
-                </form>
-            {% endif %}
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button
+                    type="button"
+                    id="enablePushButton"
+                    class="read-button"
+                    style="background: var(--brand-navy);"
+                >
+                    📲 Enable Phone Alerts
+                </button>
+
+                {% if unread_count > 0 %}
+                    <form method="POST" action="{{ url_for('mark_all_notifications_read') }}">
+                        <button type="submit" class="mark-all-button">Mark All as Read</button>
+                    </form>
+                {% endif %}
+            </div>
         </div>
 
         {% if notifications %}
@@ -157,22 +173,48 @@
             <div class="photo-upload-area">
                 <div class="photo-action-row">
                     <button type="button" id="takePhotoButton" class="photo-action-button camera-button">
-                        📷 Take Photo
+                        📷 Open Live Camera
                     </button>
                     <button type="button" id="choosePhotoButton" class="photo-action-button gallery-button">
                         🖼️ Choose from Gallery
                     </button>
                 </div>
 
-                <input
-                    type="file"
-                    id="cameraImageInput"
-                    name="camera_image"
-                    accept="image/*"
-                    capture="environment"
-                    class="file-picker-hidden"
-                    tabindex="-1"
+                <!-- IN-PAGE LIVE CAMERA VIEWFINDER (Never leaves the browser!) -->
+                <div
+                    id="liveCameraBox"
+                    style="margin-top: 14px; padding: 14px; background: #092748; border-radius: 12px; text-align: center;"
+                    hidden
                 >
+                    <video
+                        id="cameraVideoStream"
+                        autoplay
+                        playsinline
+                        muted
+                        style="width: 100%; max-height: 340px; border-radius: 8px; background: #000; object-fit: cover;"
+                    ></video>
+
+                    <div style="display: flex; gap: 10px; margin-top: 12px;">
+                        <button
+                            type="button"
+                            id="snapPhotoBtn"
+                            style="margin: 0; background: var(--brand-green);"
+                        >
+                            📸 Snap Photo
+                        </button>
+                        <button
+                            type="button"
+                            id="closeCameraBtn"
+                            style="margin: 0; background: var(--danger);"
+                        >
+                            ✖ Cancel
+                        </button>
+                    </div>
+                </div>
+
+                <canvas id="photoCanvas" hidden></canvas>
+
+                <!-- Single file input that holds either the snapped camera photo or gallery image -->
                 <input
                     type="file"
                     id="galleryImageInput"
@@ -264,10 +306,78 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    const cameraInput = document.getElementById("cameraImageInput");
+    // --------------------------------------------------------
+    // 1. WEB PUSH NOTIFICATION REGISTRATION
+    // --------------------------------------------------------
+    const vapidPublicKey = "{{ vapid_public_key }}";
+    const enablePushBtn = document.getElementById("enablePushButton");
+    const pushStatusText = document.getElementById("pushStatusText");
+
+    function urlBase64ToUint8Array(base64String) {
+        const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+            outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+    }
+
+    async function subscribeStudentToPush() {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+            pushStatusText.textContent = "Push notifications are not supported on this browser.";
+            enablePushBtn.hidden = true;
+            return;
+        }
+
+        try {
+            const registration = await navigator.serviceWorker.register("/sw.js");
+            const permission = await Notification.requestPermission();
+
+            if (permission !== "granted") {
+                pushStatusText.textContent = "Notification permission was denied in browser settings.";
+                return;
+            }
+
+            const subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+            });
+
+            await fetch("/push/subscribe", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(subscription)
+            });
+
+            enablePushBtn.textContent = "✅ Phone Alerts Active";
+            enablePushBtn.style.background = "var(--brand-green)";
+            pushStatusText.textContent = "You will receive instant alerts even when offline or out of the app.";
+        } catch (err) {
+            console.error("Push subscription error:", err);
+        }
+    }
+
+    if ("serviceWorker" in navigator && "Notification" in window && Notification.permission === "granted") {
+        subscribeStudentToPush();
+    }
+
+    if (enablePushBtn) {
+        enablePushBtn.addEventListener("click", subscribeStudentToPush);
+    }
+
+    // --------------------------------------------------------
+    // 2. IN-BROWSER CAMERA & GALLERY UPLOAD (NO PAGE RELOAD)
+    // --------------------------------------------------------
     const galleryInput = document.getElementById("galleryImageInput");
     const takePhotoButton = document.getElementById("takePhotoButton");
     const choosePhotoButton = document.getElementById("choosePhotoButton");
+    const liveCameraBox = document.getElementById("liveCameraBox");
+    const videoEl = document.getElementById("cameraVideoStream");
+    const snapPhotoBtn = document.getElementById("snapPhotoBtn");
+    const closeCameraBtn = document.getElementById("closeCameraBtn");
+    const canvasEl = document.getElementById("photoCanvas");
     const previewContainer = document.getElementById("photoPreviewContainer");
     const previewImage = document.getElementById("photoPreview");
     const fileNameLabel = document.getElementById("photoFileName");
@@ -276,6 +386,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     let previewUrl = null;
+    let activeStream = null;
 
     function showPhotoError(message) {
         photoError.textContent = message;
@@ -285,6 +396,15 @@ document.addEventListener("DOMContentLoaded", function () {
     function clearPhotoError() {
         photoError.textContent = "";
         photoError.hidden = true;
+    }
+
+    function stopCameraStream() {
+        if (activeStream) {
+            activeStream.getTracks().forEach((track) => track.stop());
+            activeStream = null;
+        }
+        videoEl.srcObject = null;
+        liveCameraBox.hidden = true;
     }
 
     function clearPreview() {
@@ -297,75 +417,109 @@ document.addEventListener("DOMContentLoaded", function () {
         previewContainer.hidden = true;
     }
 
-    function handleSelectedPhoto(input, otherInput) {
-        const file = input.files && input.files[0];
+    function showPreviewFile(file) {
+        clearPreview();
+        previewUrl = URL.createObjectURL(file);
+        previewImage.src = previewUrl;
+        const sizeKB = (file.size / 1024).toFixed(0);
+        fileNameLabel.textContent = `${file.name} (${sizeKB} KB)`;
+        previewContainer.hidden = false;
+    }
+
+    // Open rear camera directly inside the page using WebRTC getUserMedia
+    takePhotoButton.addEventListener("click", async function () {
+        clearPhotoError();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showPhotoError("In-page camera is not supported on this browser. Please use Choose from Gallery.");
+            return;
+        }
+
+        try {
+            activeStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: "environment" },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            });
+            videoEl.srcObject = activeStream;
+            liveCameraBox.hidden = false;
+        } catch (err) {
+            showPhotoError("Could not access camera. Please allow camera permission or use Choose from Gallery.");
+        }
+    });
+
+    // Snap frame from video stream, compress to JPEG, and place into galleryInput
+    snapPhotoBtn.addEventListener("click", function () {
+        if (!activeStream) return;
+
+        const width = videoEl.videoWidth || 1280;
+        const height = videoEl.videoHeight || 960;
+        canvasEl.width = width;
+        canvasEl.height = height;
+
+        const ctx = canvasEl.getContext("2d");
+        ctx.drawImage(videoEl, 0, 0, width, height);
+
+        canvasEl.toBlob(
+            function (blob) {
+                if (!blob) return;
+                const capturedFile = new File([blob], "camera_capture.jpg", {
+                    type: "image/jpeg",
+                    lastModified: Date.now()
+                });
+
+                // Put the captured file directly into the form's file input
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(capturedFile);
+                galleryInput.files = dataTransfer.files;
+
+                stopCameraStream();
+                showPreviewFile(capturedFile);
+            },
+            "image/jpeg",
+            0.82
+        );
+    });
+
+    closeCameraBtn.addEventListener("click", stopCameraStream);
+
+    choosePhotoButton.addEventListener("click", function () {
+        stopCameraStream();
+        galleryInput.click();
+    });
+
+    galleryInput.addEventListener("change", function () {
+        const file = galleryInput.files && galleryInput.files[0];
         if (!file) return;
 
         clearPhotoError();
 
         if (file.type && !file.type.startsWith("image/")) {
-            input.value = "";
+            galleryInput.value = "";
             showPhotoError("Please select a valid image file.");
             clearPreview();
             return;
         }
 
         if (file.size > MAX_IMAGE_BYTES) {
-            input.value = "";
+            galleryInput.value = "";
             showPhotoError("That photo is larger than 10 MB. Please choose a smaller image.");
             clearPreview();
             return;
         }
 
-        otherInput.value = "";
-        clearPreview();
-
-        previewUrl = URL.createObjectURL(file);
-        previewImage.src = previewUrl;
-        fileNameLabel.textContent = file.name + " (" + (file.size / (1024 * 1024)).toFixed(1) + " MB)";
-        previewContainer.hidden = false;
-    }
-
-    takePhotoButton.addEventListener("click", () => cameraInput.click());
-    choosePhotoButton.addEventListener("click", () => galleryInput.click());
-    cameraInput.addEventListener("change", () => handleSelectedPhoto(cameraInput, galleryInput));
-    galleryInput.addEventListener("change", () => handleSelectedPhoto(galleryInput, cameraInput));
+        showPreviewFile(file);
+    });
 
     removePhotoButton.addEventListener("click", function () {
-        cameraInput.value = "";
         galleryInput.value = "";
         clearPhotoError();
         clearPreview();
     });
 });
-// --------------------------------------------------------
-    // AUTO-SAVE FORM FIELDS IF PHONE RESTARTS BROWSER ON CAMERA
-    // --------------------------------------------------------
-    const reportFormEl = document.getElementById("maintenanceReportForm");
-    const draftFields = ["building_number", "room_number", "category", "urgency", "description"];
-
-    if (reportFormEl) {
-        // Restore any saved text if Android reloaded the tab after taking a photo
-        draftFields.forEach((fieldName) => {
-            const field = reportFormEl.elements[fieldName];
-            const savedVal = sessionStorage.getItem("resifix_draft_" + fieldName);
-            if (field && savedVal) {
-                field.value = savedVal;
-            }
-            if (field) {
-                field.addEventListener("input", () => {
-                    sessionStorage.setItem("resifix_draft_" + fieldName, field.value);
-                });
-            }
-        });
-
-        // Clear saved draft once form is submitted
-        reportFormEl.addEventListener("submit", () => {
-            draftFields.forEach((fieldName) => {
-                sessionStorage.removeItem("resifix_draft_" + fieldName);
-            });
-        });
-    }
 </script>
 
 </body>
