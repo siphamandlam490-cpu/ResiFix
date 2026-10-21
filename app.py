@@ -1,3 +1,4 @@
+from datetime import timedelta
 import json
 import os
 import sqlite3
@@ -37,6 +38,10 @@ app.secret_key = os.environ.get(
     "RESIFIX_SECRET_KEY",
     "local-development-key-change-before-deployment"
 )
+
+# Keep student/maintenance login cookies alive for 30 days even if mobile browser restarts
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 DATABASE = os.path.join(app.root_path, "campusfix.db")
 UPLOAD_FOLDER = os.path.join(app.root_path, "static", "uploads")

@@ -338,6 +338,34 @@ document.addEventListener("DOMContentLoaded", function () {
         clearPreview();
     });
 });
+// --------------------------------------------------------
+    // AUTO-SAVE FORM FIELDS IF PHONE RESTARTS BROWSER ON CAMERA
+    // --------------------------------------------------------
+    const reportFormEl = document.getElementById("maintenanceReportForm");
+    const draftFields = ["building_number", "room_number", "category", "urgency", "description"];
+
+    if (reportFormEl) {
+        // Restore any saved text if Android reloaded the tab after taking a photo
+        draftFields.forEach((fieldName) => {
+            const field = reportFormEl.elements[fieldName];
+            const savedVal = sessionStorage.getItem("resifix_draft_" + fieldName);
+            if (field && savedVal) {
+                field.value = savedVal;
+            }
+            if (field) {
+                field.addEventListener("input", () => {
+                    sessionStorage.setItem("resifix_draft_" + fieldName, field.value);
+                });
+            }
+        });
+
+        // Clear saved draft once form is submitted
+        reportFormEl.addEventListener("submit", () => {
+            draftFields.forEach((fieldName) => {
+                sessionStorage.removeItem("resifix_draft_" + fieldName);
+            });
+        });
+    }
 </script>
 
 </body>
