@@ -306,8 +306,8 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    // --------------------------------------------------------
-    // 1. WEB PUSH NOTIFICATION REGISTRATION
+// --------------------------------------------------------
+    // 1. WEB PUSH NOTIFICATION TOGGLE (ENABLE / DISABLE)
     // --------------------------------------------------------
     const vapidPublicKey = "{{ vapid_public_key }}";
     const enablePushBtn = document.getElementById("enablePushButton");
@@ -324,47 +324,95 @@ document.addEventListener("DOMContentLoaded", function () {
         return outputArray;
     }
 
-    async function subscribeStudentToPush() {
+    function setButtonActiveState() {
+        enablePushBtn.textContent = "✅ Phone Alerts Active (Tap to Disable)";
+        enablePushBtn.style.background = "var(--brand-green)";
+        if (pushStatusText) {
+            pushStatusText.textContent = "Instant device alerts are enabled for this phone.";
+        }
+    }
+
+    function setButtonInactiveState() {
+        enablePushBtn.textContent = "📲 Enable Phone Alerts";
+        enablePushBtn.style.background = "var(--brand-navy)";
+        if (pushStatusText) {
+            pushStatusText.textContent = "Enable device alerts to get notified on your phone even when ResiFix is closed.";
+        }
+    }
+
+    async function checkCurrentSubscription() {
         if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-            pushStatusText.textContent = "Push notifications are not supported on this browser.";
+            if (pushStatusText) pushStatusText.textContent = "Push notifications are not supported on this browser.";
             enablePushBtn.hidden = true;
             return;
         }
 
         try {
             const registration = await navigator.serviceWorker.register("/sw.js");
-            const permission = await Notification.requestPermission();
+            const existingSub = await registration.pushManager.getSubscription();
 
-            if (permission !== "granted") {
-                pushStatusText.textContent = "Notification permission was denied in browser settings.";
-                return;
+            if (existingSub) {
+                setButtonActiveState();
+            } else {
+                setButtonInactiveState();
             }
-
-            const subscription = await registration.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
-            });
-
-            await fetch("/push/subscribe", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(subscription)
-            });
-
-            enablePushBtn.textContent = "✅ Phone Alerts Active";
-            enablePushBtn.style.background = "var(--brand-green)";
-            pushStatusText.textContent = "You will receive instant alerts even when offline or out of the app.";
         } catch (err) {
-            console.error("Push subscription error:", err);
+            console.error("Error checking subscription:", err);
+            setButtonInactiveState();
         }
     }
 
-    if ("serviceWorker" in navigator && "Notification" in window && Notification.permission === "granted") {
-        subscribeStudentToPush();
+    async function togglePushSubscription() {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+
+        try {
+            const registration = await navigator.serviceWorker.register("/sw.js");
+            const existingSub = await registration.pushManager.getSubscription();
+
+            if (existingSub) {
+                // UNSUBSCRIBE / TURN OFF
+                const endpoint = existingSub.endpoint;
+                await existingSub.unsubscribe();
+
+                await fetch("/push/unsubscribe", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ endpoint: endpoint })
+                });
+
+                setButtonInactiveState();
+            } else {
+                // SUBSCRIBE / TURN ON
+                const permission = await Notification.requestPermission();
+                if (permission !== "granted") {
+                    if (pushStatusText) pushStatusText.textContent = "Notification permission was blocked in browser settings.";
+                    return;
+                }
+
+                const newSub = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+                });
+
+                await fetch("/push/subscribe", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(newSub)
+                });
+
+                setButtonActiveState();
+            }
+        } catch (err) {
+            console.error("Push toggle error:", err);
+            alert("Could not update push notification settings. Make sure you are using an HTTPS link.");
+        }
     }
 
+    // Check actual device subscription state on page load
+    checkCurrentSubscription();
+
     if (enablePushBtn) {
-        enablePushBtn.addEventListener("click", subscribeStudentToPush);
+        enablePushBtn.addEventListener("click", togglePushSubscription);
     }
 
     // --------------------------------------------------------

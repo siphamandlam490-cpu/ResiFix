@@ -250,7 +250,26 @@ def push_subscribe():
 
     return jsonify({"status": "subscribed"}), 201
 
+@app.route("/push/unsubscribe", methods=["POST"])
+def push_unsubscribe():
+    if "user_id" not in session or session.get("role") != "Student":
+        return jsonify({"error": "Unauthorized"}), 401
 
+    subscription_data = request.get_json(silent=True)
+    if not subscription_data or "endpoint" not in subscription_data:
+        return jsonify({"error": "Invalid subscription"}), 400
+
+    endpoint = subscription_data["endpoint"]
+
+    connection = get_db_connection()
+    connection.execute(
+        "DELETE FROM push_subscriptions WHERE student_id = ? AND endpoint = ?",
+        (session["user_id"], endpoint)
+    )
+    connection.commit()
+    connection.close()
+
+    return jsonify({"status": "unsubscribed"}), 200
 # --------------------------------------------------
 # CHECK IMAGE TYPE
 # --------------------------------------------------
