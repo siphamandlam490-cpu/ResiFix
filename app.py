@@ -784,6 +784,51 @@ def delete_report(report_id):
         (report_id, session["user_id"])
     ).fetchone()
 
+@app.route("/maintenance/report/delete/<int:report_id>", methods=["POST"])
+def maintenance_delete_report(report_id):
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+        
+    if session.get("role") != "Maintenance":
+        flash("You are not authorised to perform this action.")
+        return redirect(url_for("student_dashboard"))
+
+    connection = get_db_connection()
+    report = connection.execute(
+        "SELECT * FROM reports WHERE report_id = ?",
+        (report_id,)
+    ).fetchone()
+
+    if report is None:
+        connection.close()
+        flash("Report not found.")
+        return redirect(url_for("maintenance_dashboard"))
+
+    if report["status"] != "Fixed":
+        connection.close()
+        flash("Only Fixed reports can be deleted.")
+        return redirect(url_for("maintenance_dashboard"))
+
+    # Delete associated notifications to prevent foreign key constraint errors
+    connection.execute("DELETE FROM notifications WHERE report_id = ?", (report_id,))
+    
+    # Delete the report
+    connection.execute("DELETE FROM reports WHERE report_id = ?", (report_id,))
+    connection.commit()
+    connection.close()
+
+    # Clean up the physical image file from the server to save space
+    if report["image_url"]:
+        image_path = os.path.join(app.config["UPLOAD_FOLDER"], report["image_url"])
+        if os.path.exists(image_path):
+            try:
+                os.remove(image_path)
+            except OSError:
+                pass
+
+    flash(f"Report #{report_id} permanently deleted.")
+    return redirect(url_for("maintenance_dashboard"))
+
     if report is None:
         connection.close()
         flash("Report not found.")
