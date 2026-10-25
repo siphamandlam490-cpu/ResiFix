@@ -784,6 +784,36 @@ def delete_report(report_id):
         (report_id, session["user_id"])
     ).fetchone()
 
+    if report is None:
+        connection.close()
+        flash("Report not found.")
+        return redirect(url_for("student_dashboard"))
+
+    if report["status"] != "Fixed":
+        connection.close()
+        flash("Only Fixed reports can be deleted.")
+        return redirect(url_for("student_dashboard"))
+
+    connection.execute("DELETE FROM notifications WHERE report_id = ?", (report_id,))
+    connection.execute(
+        "DELETE FROM reports WHERE report_id = ? AND student_id = ?",
+        (report_id, session["user_id"])
+    )
+    connection.commit()
+    connection.close()
+
+    if report["image_url"]:
+        image_path = os.path.join(app.config["UPLOAD_FOLDER"], report["image_url"])
+        if os.path.exists(image_path):
+            try:
+                os.remove(image_path)
+            except OSError:
+                pass
+
+    flash("Report deleted successfully.")
+    return redirect(url_for("student_dashboard"))
+
+
 @app.route("/maintenance/report/delete/<int:report_id>", methods=["POST"])
 def maintenance_delete_report(report_id):
     if "user_id" not in session:
@@ -828,35 +858,6 @@ def maintenance_delete_report(report_id):
 
     flash(f"Report #{report_id} permanently deleted.")
     return redirect(url_for("maintenance_dashboard"))
-
-    if report is None:
-        connection.close()
-        flash("Report not found.")
-        return redirect(url_for("student_dashboard"))
-
-    if report["status"] != "Fixed":
-        connection.close()
-        flash("Only Fixed reports can be deleted.")
-        return redirect(url_for("student_dashboard"))
-
-    connection.execute("DELETE FROM notifications WHERE report_id = ?", (report_id,))
-    connection.execute(
-        "DELETE FROM reports WHERE report_id = ? AND student_id = ?",
-        (report_id, session["user_id"])
-    )
-    connection.commit()
-    connection.close()
-
-    if report["image_url"]:
-        image_path = os.path.join(app.config["UPLOAD_FOLDER"], report["image_url"])
-        if os.path.exists(image_path):
-            try:
-                os.remove(image_path)
-            except OSError:
-                pass
-
-    flash("Report deleted successfully.")
-    return redirect(url_for("student_dashboard"))
 
 
 @app.route("/logout")
