@@ -159,29 +159,41 @@
                             {% endif %}
                         </div>
 
-                        <div class="report-card-actions">
-                            <a
-                                href="{{ url_for('view_maintenance_report', report_id=report['report_id']) }}"
-                                class="view-report-btn"
-                            >
-                                🔍 View Full Report
-                            </a>
+                        <<div class="report-card-actions">
+    <a
+        href="{{ url_for('view_maintenance_report', report_id=report['report_id']) }}"
+        class="view-report-btn"
+    >
+        🔍 View Full Report
+    </a>
 
-                            <form
-                                method="POST"
-                                action="{{ url_for('update_report_status', report_id=report['report_id']) }}"
-                                class="status-update-inline"
-                            >
-                                <input type="hidden" name="redirect_to" value="dashboard">
-                                <select name="status" aria-label="Quick update status">
-                                    <option value="Pending" {% if report["status"] == "Pending" %}selected{% endif %}>Pending</option>
-                                    <option value="In Progress" {% if report["status"] == "In Progress" %}selected{% endif %}>In Progress</option>
-                                    <option value="Fixed" {% if report["status"] == "Fixed" %}selected{% endif %}>Fixed</option>
-                                </select>
-                                <button type="submit">Save</button>
-                            </form>
-                        </div>
-                    </div>
+    <form
+        method="POST"
+        action="{{ url_for('update_report_status', report_id=report['report_id']) }}"
+        class="status-update-inline"
+    >
+        <input type="hidden" name="redirect_to" value="dashboard">
+        <select name="status" aria-label="Quick update status">
+            <option value="Pending" {% if report["status"] == "Pending" %}selected{% endif %}>Pending</option>
+            <option value="In Progress" {% if report["status"] == "In Progress" %}selected{% endif %}>In Progress</option>
+            <option value="Fixed" {% if report["status"] == "Fixed" %}selected{% endif %}>Fixed</option>
+        </select>
+        <button type="submit">Save</button>
+    </form>
+    
+    {% if report["status"] == "Fixed" %}
+        <form
+            method="POST"
+            action="{{ url_for('maintenance_delete_report', report_id=report['report_id']) }}"
+            onsubmit="return confirm('Permanently delete this resolved report? This cannot be undone.');"
+            style="margin-top: 10px;"
+        >
+            <button type="submit" class="delete-report-button" style="margin-top: 0; width: 100%;">
+                🗑️ Delete Record
+            </button>
+        </form>
+    {% endif %}
+</div>
                 {% endfor %}
             </div>
         {% else %}
